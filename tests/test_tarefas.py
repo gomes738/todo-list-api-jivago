@@ -221,3 +221,169 @@ def test_excluir_tarefa_inexistente(client: TestClient):
     response = client.delete("/tarefas/9999")
 
     assert response.status_code == 404
+
+
+# ============================================================
+# 4. Testes de filtros e consultas (GET /tarefas?...)
+# ============================================================
+
+
+def test_filtrar_tarefas_concluidas(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?concluida=true")
+
+    assert response.status_code == 200
+    tarefas = response.json()["tarefas"]
+    assert len(tarefas) == 2
+    assert all(t["concluida"] is True for t in tarefas)
+
+
+def test_filtrar_tarefas_pendentes(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?concluida=false")
+
+    assert response.status_code == 200
+    tarefas = response.json()["tarefas"]
+    assert len(tarefas) == 2
+    assert all(t["concluida"] is False for t in tarefas)
+
+
+def test_filtrar_tarefas_por_situacao_sem_resultados(client: TestClient, tarefa_criada: dict):
+    response = client.get("/tarefas?concluida=true")
+
+    assert response.status_code == 200
+    dados = response.json()
+    assert dados["total"] == 0
+    assert dados["tarefas"] == []
+
+
+def test_filtrar_tarefas_por_tag(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?tag=python")
+
+    assert response.status_code == 200
+    tarefas = response.json()["tarefas"]
+    assert len(tarefas) == 3
+    assert all("python" in [tag.lower() for tag in t["tags"]] for t in tarefas)
+
+
+def test_filtrar_tarefas_por_tag_sem_resultados(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?tag=inexistente")
+
+    assert response.status_code == 200
+    dados = response.json()
+    assert dados["total"] == 0
+    assert dados["tarefas"] == []
+
+
+def test_filtrar_tarefas_por_titulo(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?titulo=python")
+
+    assert response.status_code == 200
+    tarefas = response.json()["tarefas"]
+    assert len(tarefas) == 2
+    assert all("python" in t["titulo"].lower() for t in tarefas)
+
+
+def test_filtrar_tarefas_por_titulo_sem_resultados(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?titulo=nao_existe_123")
+
+    assert response.status_code == 200
+    dados = response.json()
+    assert dados["total"] == 0
+    assert dados["tarefas"] == []
+
+
+# ============================================================
+# 4.1. Testes de combinação de filtros
+# ============================================================
+
+
+def test_combinar_filtros_concluida_e_tag(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?concluida=false&tag=python")
+
+    assert response.status_code == 200
+    tarefas = response.json()["tarefas"]
+    assert len(tarefas) == 1
+    assert all(
+        t["concluida"] is False and "python" in [tag.lower() for tag in t["tags"]]
+        for t in tarefas
+    )
+
+
+def test_combinar_filtros_com_ordenacao(client: TestClient, tarefas_exemplo: list[dict]):
+    # Inclui mais uma tarefa pendente com tag python para validar ordenação
+    client.post(
+        "/tarefas",
+        json={"titulo": "Nova tarefa Python", "descricao": "Recente", "tags": ["python"]},
+    )
+
+    response = client.get(
+        "/tarefas?concluida=false&tag=python&ordenar_por=data_criacao&ordem=desc"
+    )
+
+    assert response.status_code == 200
+    tarefas = response.json()["tarefas"]
+    assert len(tarefas) == 2
+    assert all(
+        t["concluida"] is False and "python" in [tag.lower() for tag in t["tags"]]
+        for t in tarefas
+    )
+    datas = [t["data_criacao"] for t in tarefas]
+    assert datas == sorted(datas, reverse=True)
+
+
+# ============================================================
+# 5. Testes de ordenação
+# ============================================================
+
+
+def test_ordenar_tarefas_por_data_criacao_asc(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?ordenar_por=data_criacao&ordem=asc")
+
+    assert response.status_code == 200
+    datas = [t["data_criacao"] for t in response.json()["tarefas"]]
+    assert datas == sorted(datas)
+
+
+def test_ordenar_tarefas_por_data_criacao_desc(client: TestClient, tarefas_exemplo: list[dict]):
+    response = client.get("/tarefas?ordenar_por=data_criacao&ordem=desc")
+
+    assert response.status_code == 200
+    datas = [t["data_criacao"] for t in response.json()["tarefas"]]
+    assert datas == sorted(datas, reverse=True)
+
+
+def test_ordenar_tarefas_por_data_atualizacao_asc_e_desc(
+    client: TestClient, tarefas_exemplo: list[dict]
+):
+    resp_asc = client.get("/tarefas?ordenar_por=data_atualizacao&ordem=asc")
+    resp_desc = client.get("/tarefas?ordenar_por=data_atualizacao&ordem=desc")
+
+    assert resp_asc.status_code == 200
+    assert resp_desc.status_code == 200
+    datas_asc = [t["data_atualizacao"] for t in resp_asc.json()["tarefas"]]
+    datas_desc = [t["data_atualizacao"] for t in resp_desc.json()["tarefas"]]
+    assert datas_asc == sorted(datas_asc)
+    assert datas_desc == sorted(datas_desc, reverse=True)
+
+
+def test_ordenar_tarefas_por_titulo_asc_e_desc(client: TestClient, tarefas_exemplo: list[dict]):
+    resp_asc = client.get("/tarefas?ordenar_por=titulo&ordem=asc")
+    resp_desc = client.get("/tarefas?ordenar_por=titulo&ordem=desc")
+
+    assert resp_asc.status_code == 200
+    assert resp_desc.status_code == 200
+    titulos_asc = [t["titulo"] for t in resp_asc.json()["tarefas"]]
+    titulos_desc = [t["titulo"] for t in resp_desc.json()["tarefas"]]
+    assert titulos_asc == sorted(titulos_asc, key=str.lower)
+    assert titulos_desc == sorted(titulos_desc, key=str.lower, reverse=True)
+
+
+def test_ordenar_tarefas_por_id_asc_e_desc(client: TestClient, tarefas_exemplo: list[dict]):
+    resp_asc = client.get("/tarefas?ordenar_por=id&ordem=asc")
+    resp_desc = client.get("/tarefas?ordenar_por=id&ordem=desc")
+
+    assert resp_asc.status_code == 200
+    assert resp_desc.status_code == 200
+    ids_asc = [t["id"] for t in resp_asc.json()["tarefas"]]
+    ids_desc = [t["id"] for t in resp_desc.json()["tarefas"]]
+    assert ids_asc == sorted(ids_asc)
+    assert ids_desc == sorted(ids_desc, reverse=True)
