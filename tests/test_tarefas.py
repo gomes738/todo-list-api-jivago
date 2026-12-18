@@ -387,3 +387,58 @@ def test_ordenar_tarefas_por_id_asc_e_desc(client: TestClient, tarefas_exemplo: 
     ids_desc = [t["id"] for t in resp_desc.json()["tarefas"]]
     assert ids_asc == sorted(ids_asc)
     assert ids_desc == sorted(ids_desc, reverse=True)
+
+
+# ============================================================
+# 6. Testes de validação e tratamento de erros
+# ============================================================
+
+
+def test_erro_tipo_invalido_campo_concluida_no_put(client: TestClient, tarefa_criada: dict):
+    tarefa_id = tarefa_criada["id"]
+    response = client.put(
+        f"/tarefas/{tarefa_id}",
+        json={
+            "titulo": "Título válido",
+            "descricao": "Descrição válida",
+            "concluida": "nao_e_booleano",
+            "tags": ["python"],
+        },
+    )
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+def test_erro_tipo_invalido_query_concluida(client: TestClient):
+    response = client.get("/tarefas?concluida=texto_invalido")
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+def test_erro_parametro_ordenar_por_invalido(client: TestClient):
+    response = client.get("/tarefas?ordenar_por=campo_inexistente")
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+def test_erro_parametro_ordem_invalido(client: TestClient):
+    response = client.get("/tarefas?ordenar_por=id&ordem=aleatoria")
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+def test_mensagem_erro_404_para_id_inexistente(client: TestClient):
+    get_resp = client.get("/tarefas/9999")
+    put_resp = client.put(
+        "/tarefas/9999",
+        json={"titulo": "x", "descricao": "y", "concluida": False, "tags": []},
+    )
+    del_resp = client.delete("/tarefas/9999")
+
+    for resp in (get_resp, put_resp, del_resp):
+        assert resp.status_code == 404
+        assert resp.json()["detail"] == "Tarefa não encontrada"
