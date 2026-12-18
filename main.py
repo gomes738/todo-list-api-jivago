@@ -165,7 +165,11 @@ def listar_tarefas(
     if ordenar_por:
 
         tarefas.sort(
-            key=lambda tarefa: tarefa[ordenar_por],
+            key=lambda tarefa: (
+                tarefa[ordenar_por].lower()
+                if ordenar_por == "titulo"
+                else tarefa[ordenar_por]
+            ),
             reverse=(ordem == "desc")
         )
 

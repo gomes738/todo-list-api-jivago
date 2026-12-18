@@ -1,12 +1,12 @@
 
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class TarefaSchema(BaseModel):
     titulo: str
-    descricao: str
-    tags: list[str]
+    descricao: str = ""
+    tags: list[str] = Field(default_factory=list)
 
 
 class TarefaAtualizacao(BaseModel):
